@@ -1,0 +1,79 @@
+[
+ {
+  "id": "U1",
+  "title": "the search target is left on the match and replaceAll uses it",
+  "sites": [
+   703,
+   709,
+   728,
+   729,
+   730,
+   745,
+   748
+  ],
+  "scintilla_behaviour": "SCI_SEARCHINTARGET sets the target range to the found match"
+ },
+ {
+  "id": "U2",
+  "title": "positions are UTF-8 byte offsets, columns come from three systems (LSP UTF-16 units, SCI_GETCOLUMN tab-expanded display columns, byte indexes in wordAt) and are added together",
+  "sites": [
+   246,
+   243,
+   312,
+   313
+  ],
+  "scintilla_behaviour": "positions in bytes; GETCOLUMN expands tabs"
+ },
+ {
+  "id": "U3",
+  "title": "marker, indicator and annotation definitions are per control, their instances per document",
+  "sites": [
+   252,
+   262,
+   290,
+   318,
+   468,
+   512,
+   998,
+   1291,
+   1301
+  ],
+  "scintilla_behaviour": "ViewStyle holds definitions, Document holds marker/annotation/indicator instances"
+ },
+ {
+  "id": "extra-1",
+  "title": "GOTOLINE reveals the caret, GOTOPOS does not",
+  "sites": [
+   247,
+   248,
+   797
+  ]
+ },
+ {
+  "id": "extra-2",
+  "title": "MARKERADD past the end of the document is ignored (returns -1)",
+  "sites": [
+   318,
+   998,
+   1196
+  ]
+ },
+ {
+  "id": "extra-3",
+  "title": "setText is one undo step and deletes the markers of replaced lines",
+  "sites": [
+   685,
+   1070
+  ]
+ },
+ {
+  "id": "extra-4",
+  "title": "EMPTYUNDOBUFFER also sets the save point, so the following SETSAVEPOINT is redundant",
+  "sites": [
+   517,
+   518,
+   1306,
+   1307
+  ]
+ }
+]

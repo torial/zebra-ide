@@ -1,0 +1,283 @@
+{
+ "getText": {
+  "count": 12,
+  "sites": [
+   {
+    "line": 459,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 474,
+    "receiver": "ed"
+   },
+   {
+    "line": 640,
+    "receiver": "ed"
+   },
+   {
+    "line": 684,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 918,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1029,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1048,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1091,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1133,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1342,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1353,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1474,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "setLanguage": {
+  "count": 3,
+  "sites": [
+   {
+    "line": 466,
+    "receiver": "ed"
+   },
+   {
+    "line": 515,
+    "receiver": "ed"
+   },
+   {
+    "line": 1304,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "restyle": {
+  "count": 1,
+  "sites": [
+   {
+    "line": 469,
+    "receiver": "ed"
+   }
+  ]
+ },
+ "setText": {
+  "count": 14,
+  "sites": [
+   {
+    "line": 471,
+    "receiver": "ed"
+   },
+   {
+    "line": 516,
+    "receiver": "ed"
+   },
+   {
+    "line": 556,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 614,
+    "receiver": "m.gate_pane!"
+   },
+   {
+    "line": 617,
+    "receiver": "m.dbg_pane!"
+   },
+   {
+    "line": 620,
+    "receiver": "m.tests_pane!"
+   },
+   {
+    "line": 685,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 794,
+    "receiver": "m.gate_pane!"
+   },
+   {
+    "line": 903,
+    "receiver": "m.tests_pane!"
+   },
+   {
+    "line": 1054,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1069,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1080,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1122,
+    "receiver": "m.dbg_pane!"
+   },
+   {
+    "line": 1305,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "setReadOnly": {
+  "count": 9,
+  "sites": [
+   {
+    "line": 613,
+    "receiver": "m.gate_pane!"
+   },
+   {
+    "line": 616,
+    "receiver": "m.dbg_pane!"
+   },
+   {
+    "line": 619,
+    "receiver": "m.tests_pane!"
+   },
+   {
+    "line": 793,
+    "receiver": "m.gate_pane!"
+   },
+   {
+    "line": 795,
+    "receiver": "m.gate_pane!"
+   },
+   {
+    "line": 902,
+    "receiver": "m.tests_pane!"
+   },
+   {
+    "line": 904,
+    "receiver": "m.tests_pane!"
+   },
+   {
+    "line": 1121,
+    "receiver": "m.dbg_pane!"
+   },
+   {
+    "line": 1123,
+    "receiver": "m.dbg_pane!"
+   }
+  ]
+ },
+ "getLanguage": {
+  "count": 2,
+  "sites": [
+   {
+    "line": 640,
+    "receiver": "ed"
+   },
+   {
+    "line": 2020,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "takeCharAdded": {
+  "count": 1,
+  "sites": [
+   {
+    "line": 1314,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "takeMarginClick": {
+  "count": 1,
+  "sites": [
+   {
+    "line": 1316,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "takeModified": {
+  "count": 1,
+  "sites": [
+   {
+    "line": 1323,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "takeKey": {
+  "count": 2,
+  "sites": [
+   {
+    "line": 1425,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1431,
+    "receiver": "m.editor!"
+   }
+  ]
+ },
+ "render": {
+  "count": 4,
+  "sites": [
+   {
+    "line": 1965,
+    "receiver": "m.editor!"
+   },
+   {
+    "line": 1993,
+    "receiver": "m.gate_pane!"
+   },
+   {
+    "line": 1997,
+    "receiver": "m.tests_pane!"
+   },
+   {
+    "line": 2001,
+    "receiver": "m.dbg_pane!"
+   }
+  ]
+ },
+ "CodeEditor.forZebra": {
+  "count": 1,
+  "sites": [
+   {
+    "line": 608,
+    "receiver": "CodeEditor"
+   }
+  ]
+ },
+ "CodeEditor.forFile": {
+  "count": 3,
+  "sites": [
+   {
+    "line": 612,
+    "receiver": "CodeEditor"
+   },
+   {
+    "line": 615,
+    "receiver": "CodeEditor"
+   },
+   {
+    "line": 618,
+    "receiver": "CodeEditor"
+   }
+  ]
+ }
+}
