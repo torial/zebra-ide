@@ -11,10 +11,12 @@ reporting `zebra lsp` connected -- checklist item 1 and the first half of item 2
 Everything interactive (typing, squiggles, keys, debugging, rename) has still not been
 exercised on Windows; the checklist is written for that.
 
-It needs Zebra **0.9.0-rc6 or newer**: rc6 replaced the JSON getters the LSP, DAP and gates
-code read their messages with (`j.tryStr("k") orelse ""` and friends; BUG-331), and rc1/rc2
-lack the toolbar, hotkeys and tree it
-uses. From a source build that means current `main`.
+It needs Zebra **0.9.0 or newer**. The app itself has run on 0.9.0-rc6 and later (rc6 replaced
+the JSON getters the LSP, DAP and gates code read their messages with -- `j.tryStr("k") orelse
+""` and friends; BUG-331 -- and rc1/rc2 lack the toolbar, hotkeys and tree it uses). The
+headless test suite (`tools/check.sh`) needs 0.9.0: since Zig 0.17 (rc7) refused the tui
+backend its three GUI-module legs run on the default backend, which gained `CodeEditor.sci` in
+0.9.0 (BUG-693). From a source build that means current `main`.
 
 **On Linux, use 0.9.0-rc4 or newer.** rc3 pinned a zig-libui-ng whose GTK Scintilla notify
 handler trips Zig's UBSan function-type check, so the IDE -- like every libui_ng program with
@@ -147,7 +149,7 @@ Releases page (no GitHub login needed); tagged releases are the real ones.
 - **Linux:** `sudo apt install ./zebra-ide-<version>-linux-x86_64.deb` installs
   `/usr/bin/zebra-ide` and a desktop entry; its dependencies are derived from the binary
   (GTK 3 and friends). The `.tar.gz` is the bare executable.
-- Neither installs Zebra. The IDE needs `zebra` (0.9.0-rc6 or newer) on PATH at run time.
+- Neither installs Zebra. The IDE needs `zebra` (0.9.0 or newer) on PATH at run time.
 - The project is the folder the IDE starts in, so the useful way to start it is from a
   terminal in your project: `zebra-ide`. The Start-menu / desktop entries start it in
   Documents / your home folder.

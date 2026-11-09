@@ -183,7 +183,7 @@ jobs:
           The IDE is one executable. It needs the Zebra compiler on PATH at run time:
           editing Zebra uses \`zebra lsp\`, Build / Run / gates run \`zebra\`, and the
           debugger runs \`zebra debug\` (which needs LLVM's lldb-dap). Install Zebra
-          0.9.0-rc6 or newer: https://github.com/torial/zebra-language#install
+          0.9.0 or newer: https://github.com/torial/zebra-language#install
           C and Zig support additionally need clangd and zls on PATH.
 
           Start it from your project directory; it reads zebra-ide.json from there.
@@ -303,7 +303,7 @@ jobs:
             optional PATH entry, uninstaller) or the `.zip`. **Linux:** `zebra-ide-…-linux-x86_64.deb`
             (`sudo apt install ./zebra-ide-….deb`) or the `.tar.gz`.
 
-            It needs Zebra **0.9.0-rc6 or newer** on PATH at run time (`zebra lsp`, builds,
+            It needs Zebra **0.9.0 or newer** on PATH at run time (`zebra lsp`, builds,
             `zebra debug`); see INSTALL.txt. Start it from a project folder: that folder is
             the project. Built with ReleaseSafe; each binary was launched on its runner and
             stayed up for 15 s, and each installer was installed, launched from where it
@@ -350,4 +350,4 @@ jobs:
           gh release create dev dist/zebra-ide-* dist/SHA256SUMS.txt \
             --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Development build (master @ ${GITHUB_SHA::8})" \
-            --notes "The newest green build of master ($GITHUB_SHA), replaced on every push. Not a release: for those, see the \`v*\` tags. Needs Zebra 0.9.0-rc6 or newer on PATH. Each binary and installer was started on its runner and stayed up for 15 s; nothing automated has clicked in it."
+            --notes "The newest green build of master ($GITHUB_SHA), replaced on every push. Not a release: for those, see the \`v*\` tags. Needs Zebra 0.9.0 or newer on PATH. Each binary and installer was started on its runner and stayed up for 15 s; nothing automated has clicked in it."

@@ -15,7 +15,7 @@
 #                        denominator, sorting, base-name matching, the pane rows (pure)
 #   3c. tools_test       process plugins: manifest `tools`, ${file}/${word} substitution, a real
 #                        `zig fmt` reformat, a diagnostic-emitting tool, an on:save hook
-#   3d. model_test       the IDE's Model driven headless on the tui backend: save-before-run,
+#   3d. model_test       the IDE's Model driven headless on the default (stub) backend: save-before-run,
 #                        reload only after exit 0, no-diags tools never mark, per-run bookkeeping
 #                        with two queued runs, the on:save hook through the queue (refuter's ask)
 #                        + Run tests with coverage: the --coverage run, the JSON loaded, the
@@ -29,7 +29,7 @@
 #   5c. cross_lsp_test   the same client against clangd (C) and zls (Zig): diagnostics on a
 #                        broken edit, definition, references, rename — SKIP (not PASS) when a
 #                        server is not on PATH
-#   6. ide.zbr on tui    compile control for the app (no native widgets needed)
+#   6. ide.zbr on stub   compile control for the app (no native widgets needed)
 #   7. libui sema        `zig build-obj` for x86_64-windows against zig-libui-ng bindings
 #                        (LIBUI_BINDINGS=<zig-libui-ng/src>; skipped if absent)
 #   8. gates runner      the CLI on this repo's own manifest
@@ -55,8 +55,10 @@ step "buffers_test";    expect "buffers_test: ok" last "$ZEBRA" buffers_test.zbr
 step "textops_test";    expect "textops_test: ok" last "$ZEBRA" textops_test.zbr
 step "ignore_test";     expect "ignore_test: ok" last "$ZEBRA" ignore_test.zbr
 # keys.zbr names CodeEditor (registerShortcuts, the BUG-355 witness), so it needs a GUI
-# backend — on tui the stub. Refuter, 09-08: run headless it did not even compile.
-step "keys_test (tui)"; rm -rf src/keys_test_gui_tui; expect "keys_test: ok" last "$ZEBRA" --gui-backend=tui keys_test.zbr
+# backend. Refuter, 09-08: run headless it did not even compile. These three legs ran on
+# --gui-backend=tui until Zig 0.17 (Zebra rc7) refused tui; they run on the default (stub)
+# backend now, which needs Zebra 0.9.0 for `ed.sci` (BUG-693).
+step "keys_test (stub)"; expect "keys_test: ok" last "$ZEBRA" keys_test.zbr
 step "gates_test";      expect "gates_test: ok" last "$ZEBRA" gates_test.zbr
 step "tests_test";      rm -rf src/tests_tmp; expect "tests_test: ok" last "$ZEBRA" tests_test.zbr
 step "tools_test";      expect "tools_test: ok" last "$ZEBRA" tools_test.zbr
@@ -65,7 +67,7 @@ step "tools_test";      expect "tools_test: ok" last "$ZEBRA" tools_test.zbr
 step "coverage_test (zebra test)"; expect "^4 passed, 0 failed" any "$ZEBRA" test coverage_test.zbr
 # icons.zbr (09-23): the toolbar glyphs -> RGBA bytes, pure
 step "icons_test (zebra test)"; expect "^3 passed, 0 failed" any "$ZEBRA" test icons_test.zbr
-step "model_test (tui, headless Model)"; rm -rf src/model_test_gui_tui; expect "model_test: ok" last "$ZEBRA" --gui-backend=tui model_test.zbr
+step "model_test (stub, headless Model)"; expect "model_test: ok" last "$ZEBRA" model_test.zbr
 step "dap_client_test"
 dap_out=$(cd src && "$ZEBRA" dap_client_test.zbr 2>&1 | tail -1)
 case "$dap_out" in
@@ -82,10 +84,12 @@ case "$cross_out" in
   *"cross_lsp_test: skipped"*) echo "SKIP ($cross_out)" ;;
   *) echo "FAIL ($cross_out)"; fail=1 ;;
 esac
-step "ide.zbr (tui, compile only)"
-# `--output-dir .`: without it the scaffold lands in the TEMP dir (TEMP on Windows; /tmp on
-# POSIX since 09-09 — it only ever appeared beside the source on Linux because TEMP was unset)
-(cd src && rm -rf ide_gui_tui && "$ZEBRA" -c --check-full --gui-backend=tui --output-dir . ide.zbr >/dev/null 2>&1; [ -f ide_gui_tui/zig-out/bin/app ] || [ -f ide_gui_tui/zig-out/bin/app.exe ]) && echo PASS || { echo FAIL; fail=1; }
+step "ide.zbr (stub, compile only)"
+# `-c --check-full` emits every module and has zig compile them; the exit code is the verdict.
+# Red-checked 2026-11-09: Zebra rc9 (before BUG-693) refuses it, `_code_editor_sci` undeclared.
+ctl_dir=$(mktemp -d)
+(cd src && "$ZEBRA" -c --check-full --output-dir "$ctl_dir" ide.zbr >/dev/null 2>&1) && echo PASS || { echo FAIL; fail=1; }
+rm -rf "$ctl_dir"
 B=${LIBUI_BINDINGS:-}
 if [ -z "$B" ]; then for c in /home/claude/libui-bindings /c/Projects/zig-libui-ng/src; do [ -f "$c/ui.zig" ] && B=$c; done; fi
 if [ -n "$B" ]; then
