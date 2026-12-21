@@ -415,6 +415,8 @@ Under bfab888 and 5b941c9 it prints its SKIP. **No release has 0520f72 as of 0.9
 (which installs the latest release) SKIPs the test until the next one; README says so.
 
 Not done: **Run** / **Run tests** on the current file pass no `--module-path` (a module found
-there is types-only; such a script does not build standalone). Found beside the work and left:
-`zebra-ide.json`'s own `build` command and its `keys_test` / `model_test` gates still say
-`--gui-backend=tui`, which check.sh dropped in `da777d1`.
+there is types-only; such a script does not build standalone). Found beside the work and
+fixed in its own commit: `zebra-ide.json`'s `build` command and its `keys_test` / `model_test`
+gates still said `--gui-backend=tui`, which a Zig 0.17 compiler refuses (check.sh dropped it
+in `da777d1`; the manifest was not moved with it, and check.sh's last step runs only two other
+gates of the manifest, so nothing saw it).
