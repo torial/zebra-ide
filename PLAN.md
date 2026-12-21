@@ -427,7 +427,7 @@ Asked by the engine seat after the entry above. `withModulePath` (gates.zbr) put
 `--module-path DIR` in front of the file in the three commands the IDE builds for the current
 file -- `zebra F`, `zebra test --list F`, `zebra test [--only ...] [--coverage] F` -- with
 `projectModulePath(m)`, the value `zebra lsp` is sent. After `test`, not before it: `zebra
---module-path DIR test F` builds F as a program (probed on 7107ae2). No setting, no flag.
+--module-path DIR test F` builds F as a program (probed on 7107ae2; torial/zebra-language GH-121). No setting, no flag.
 `module_path_run_test.zbr` (check.sh step 5e, a manifest gate): the fixture is a C library
 built by the test with the compiler's zig and kept in another directory; Run without the
 setting fails naming `use cadd`, with it prints `sum=42`; Run tests without it gives no test
@@ -439,7 +439,7 @@ bfab888 too.
 What the probe showed, and the README now says: a `.zbr` module on the module path is read
 for types only (the compiler's BUG-516 note), so an engine script resolves and still does not
 build from the IDE. A `.c` file on the module path is not found although the message lists
-`.c` among what it looked for there.
+`.c` among what it looked for there (GH-122).
 
 Not done: **Debug** (`zebra debug F`) passes no module path: no `lldb-dap` on this machine
 to prove it against. The restart on Reload project has still not been seen in a window.

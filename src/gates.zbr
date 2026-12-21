@@ -404,7 +404,7 @@ class GateRun
 # A compiler command with the project's module path: `--module-path DIR` in front of the
 # source (the last argument), so after any subcommand -- `zebra --module-path DIR test F`
 # does not run F's tests, it builds F as a program (zebra-language 7107ae2, probed
-# 2026-12-21). "" is no setting: the command is returned as it came, nothing is guessed.
+# 2026-12-21; torial/zebra-language GH-121). "" is no setting: the command is returned as it came, nothing is guessed.
 # The one caller is the IDE (Run, Run tests), with the same absolute path it sends
 # `zebra lsp` (Manifest.modulePathAbs).
 def withModulePath(spec: GateSpec, module_path: str): GateSpec
