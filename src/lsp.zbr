@@ -66,6 +66,14 @@ def locationFrom(v: JsonValue): LspLocation
     var e = rng.tryObj("end") orelse Json.object()
     return LspLocation(v.tryStr("uri") orelse "", s.tryInt("line") orelse 0, s.tryInt("character") orelse 0, e.tryInt("line") orelse 0, e.tryInt("character") orelse 0)
 
+# The `initialize` request's params. `module_path` "" = no initializationOptions (what
+# every server got before 2026-12-21, and what clangd and zls still get).
+def initializeParams(root_uri: str, module_path: str): str
+    var opts: str = ""
+    if module_path != ""
+        opts = ",\"initializationOptions\":{\"modulePath\":\"" + jsonEscape(module_path) + "\"}"
+    return "{\"processId\":null,\"rootUri\":\"" + jsonEscape(root_uri) + "\"" + opts + ",\"capabilities\":{\"textDocument\":{\"publishDiagnostics\":{},\"synchronization\":{\"didSave\":true}}}}"
+
 class LspClient
     var name: str = ""
     var io: StdioTransport
@@ -117,7 +125,15 @@ class LspClient
     # diagnostics only when the client declares `textDocument.publishDiagnostics`
     # (found 09-08: without it, a broken file produced nothing at all).
     def initialize(root_uri: str): int
-        return .request("initialize", "{\"processId\":null,\"rootUri\":\"" + jsonEscape(root_uri) + "\",\"capabilities\":{\"textDocument\":{\"publishDiagnostics\":{},\"synchronization\":{\"didSave\":true}}}}")
+        return .request("initialize", initializeParams(root_uri, ""))
+
+    # `initialize` with `zebra lsp`'s module path (initializationOptions.modulePath, since
+    # zebra-language 0520f72): the directory a `use` is looked for in when the module is
+    # not beside the file. Give it ABSOLUTE -- the server takes a relative one from its own
+    # cwd. "" sends no initializationOptions at all. For `zebra lsp` only: the option is
+    # the compiler's, and clangd reads `initializationOptions` as its own settings.
+    def initializeWithModulePath(root_uri: str, module_path: str): int
+        return .request("initialize", initializeParams(root_uri, module_path))
 
     def didOpen(uri: str, language_id: str, version: int, text: str): bool
         return .notify("textDocument/didOpen", "{\"textDocument\":{\"uri\":\"" + jsonEscape(uri) + "\",\"languageId\":\"" + language_id + "\",\"version\":" + version.toString() + ",\"text\":\"" + jsonEscape(text) + "\"}}")

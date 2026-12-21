@@ -397,3 +397,24 @@ both heavy baselines were re-recorded (full_sweep 485, output_sweep 466). The ta
 → `zebra 0.9.0-rc1 (zig 0.16.0)`), then `0.9.0` when it holds; the Windows first run (1–2);
 BUG-351's semantics (4). The `_to_delete/` sweep (3) is done for zebra-language;
 zebra-ide's `_to_delete/` still holds the transfer bundles.
+
+## 2026-12-21 — the project's module path reaches `zebra lsp`
+
+zebra-language `0520f72` (BUG-428, 2026-12-20) made the editor refuse a `use` that does not
+resolve and take a module path in `initialize`'s `initializationOptions.modulePath`. The IDE
+sent none, so every script that uses a module kept elsewhere (the GameEngine's `zbra`) would
+have shown `module not found` at its `use` line. Now: `"module_path"` in `zebra-ide.json`
+(gates.zbr: `Manifest.module_path`, `modulePathAbs`), sent absolute by
+`LspClient.initializeWithModulePath` from `startServer`, and `syncModulePath` restarts the
+server when **Reload project** changes it. No setting, no option: nothing is guessed.
+`module_path_test.zbr` (check.sh step 5d) proves it through the client and through the Model,
+and was watched red three ways: the option dropped from the request (the clean leg reported
+`module not found` on line 0), the IDE's call put back to the plain `initialize` (Problems
+kept the error after the project loaded), the path sent as written (`../mods`, not absolute).
+Under bfab888 and 5b941c9 it prints its SKIP. **No release has 0520f72 as of 0.9.1**, so CI
+(which installs the latest release) SKIPs the test until the next one; README says so.
+
+Not done: **Run** / **Run tests** on the current file pass no `--module-path` (a module found
+there is types-only; such a script does not build standalone). Found beside the work and left:
+`zebra-ide.json`'s own `build` command and its `keys_test` / `model_test` gates still say
+`--gui-backend=tui`, which check.sh dropped in `da777d1`.

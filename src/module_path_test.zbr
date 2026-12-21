@@ -1,0 +1,197 @@
+# module_path_test — the project's "module_path" reaches `zebra lsp`, headless.
+#
+# Since zebra-language 0520f72 (BUG-428, 2026-12-20) the editor refuses a `use` that
+# does not resolve, as `zebra -c` does. A module that lives on a module path (the
+# GameEngine's `zbra` folder) resolves only when the server is told the path, in the
+# `initialize` request's `initializationOptions.modulePath`. The IDE takes it from the
+# project manifest ("module_path" in zebra-ide.json) and sends it absolute.
+#
+# The fixture: modpath_tmp/proj/script.zbr does `use helper`; helper.zbr lives in
+# modpath_tmp/mods, a separate directory; modpath_tmp/proj/zebra-ide.json names it as
+# "../mods" (relative to the manifest, NOT to this test's cwd, so a path sent as written
+# would miss).
+#   1. pure: the manifest setting as read, made absolute, and as it appears in the
+#      request -- and that a manifest without it sends no initializationOptions at all.
+#   2. the client against a real `zebra lsp`:
+#        without the option  -> an error ON THE `use` LINE ("module not found")
+#        with it             -> diagnostics published, and none; then a broken edit must
+#                               still be reported (the silence is not a dead server)
+#   3. the IDE's own path (the Model, on the stub backend): a file opened with no
+#      project shows the error in Problems; the project loaded, the server is restarted
+#      with the path and Problems clears.
+#
+#   zebra src/module_path_test.zbr          (run from src/, as check.sh does)
+#
+# Prints `module_path_test: skipped (...)` -- a SKIP, never a PASS -- when the compiler
+# does not refuse an unresolved `use` (older than 0520f72): then "no diagnostic with the
+# option" would prove nothing, because there is none without it either.
+use lsp exposing LspClient, LspDiagnostic, initializeParams
+use gates exposing Manifest, loadManifest, normPath
+use buffers exposing uriOf
+use ide exposing Model, ideInit, openFile, tick, syncModulePath, modulePathStatus
+
+def waitDiags(c: LspClient, uri: str, ms: int): List(LspDiagnostic)?
+    var waited: int = 0
+    while waited < ms
+        c.poll()
+        if c.diagnostics.get(uri) as ds
+            return ds
+        sys.sleep(50)
+        waited = waited + 50
+    return nil
+
+def describe(ds: List(LspDiagnostic)): str
+    if ds.len == 0
+        return "no diagnostics"
+    var parts: List(str) = List(str)()
+    for d in ds
+        parts.add("line " + d.line.toString() + " sev " + d.severity.toString() + ": " + d.message)
+    return parts.join(" | ")
+
+# A `zebra lsp` with `uri` opened in it; module_path "" = the plain initialize.
+def serverWith(zebra: str, root_uri: str, module_path: str, uri: str, text: str): LspClient
+    var argv: List(str) = List(str)()
+    argv.add(zebra)
+    argv.add("lsp")
+    var c = LspClient()
+    assert c.start("zebra", argv), "could not start zebra lsp"
+    var id: int = 0
+    if module_path == ""
+        id = c.initialize(root_uri)
+    else
+        id = c.initializeWithModulePath(root_uri, module_path)
+    assert c.waitReply(id, 15000) != nil, "no initialize reply; log: " + c.log().join(" | ")
+    assert c.didOpen(uri, "zebra", 1, text), "didOpen failed"
+    return c
+
+def finish(c: LspClient)
+    c.waitReply(c.shutdown(), 5000)
+    c.exit()
+    c.stop()
+
+# Tick the Model until its Problems rows satisfy `want_clean` (true: "(no problems)";
+# false: at least one error row), or the time runs out. Returns whether it got there.
+def tickUntil(m: Model, want_clean: bool, ms: int): bool
+    var waited: int = 0
+    while waited < ms
+        tick(m)
+        if m.problem_rows.len > 0
+            var first: str = m.problem_rows.at(0)
+            if want_clean and first == "(no problems)"
+                return true
+            if not want_clean and first.startsWith("E ")
+                return true
+        sys.sleep(50)
+        waited = waited + 50
+    return false
+
+def main()
+    var zopt = sys.getenv("ZEBRA_COMPILER")
+    assert zopt != nil, "ZEBRA_COMPILER must be set (the compiler sets it for programs it runs)"
+    var zebra: str = zopt!
+    var cwd: str = sys.cwd().replace("\\", "/")
+
+    # ── the fixture ──────────────────────────────────────────────────────────
+    Dir.createAll("modpath_tmp/proj")
+    Dir.createAll("modpath_tmp/mods")
+    var good: str = "use helper\n\ndef main()\n    print(helper.helperValue() + 1)\n"
+    var broken: str = "use helper\n\ndef main()\n    print(helper.helperValue() + no_such_name)\n"
+    File.write("modpath_tmp/mods/helper.zbr", "def helperValue(): int\n    return 41\n")
+    File.write("modpath_tmp/proj/script.zbr", good)
+    File.write("modpath_tmp/proj/zebra-ide.json", "{ \"name\": \"module-path-fixture\", \"module_path\": \"../mods\" }")
+    File.write("modpath_tmp/proj/none.json", "{ \"name\": \"no-module-path\" }")
+    File.write("modpath_tmp/proj/camel.json", "{ \"name\": \"camel\", \"modulePath\": \"../mods\" }")
+    File.write("modpath_tmp/proj/list.json", "{ \"name\": \"list\", \"module_path\": [\"../mods\"] }")
+    File.write("modpath_tmp/proj/gone.json", "{ \"name\": \"gone\", \"module_path\": \"../no_such_dir\" }")
+    var script: str = cwd + "/modpath_tmp/proj/script.zbr"
+    var uri: str = uriOf(script)
+    var root_uri: str = uriOf(cwd + "/modpath_tmp/proj")
+    var mods_abs: str = cwd + "/modpath_tmp/mods"
+
+    # ── 1. pure: the setting as read, made absolute, and in the request ─────
+    assert normPath("C:/a/b/../c/./d") == "C:/a/c/d", normPath("C:/a/b/../c/./d")
+    assert normPath("/r/x/../../y") == "/y", normPath("/r/x/../../y")
+    assert normPath("C:/..") == "C:/..", "a drive is not climbed past: " + normPath("C:/..")
+    assert normPath("//host/share/a/../zbra") == "//host/share/zbra", "a share keeps its two slashes: " + normPath("//host/share/a/../zbra")
+    var mopt = loadManifest("modpath_tmp/proj/zebra-ide.json")      # a RELATIVE manifest path, as the IDE loads its own
+    assert mopt != nil, "fixture manifest did not load"
+    var mf: Manifest = mopt!
+    assert mf.module_path == "../mods", "module_path as written: " + mf.module_path
+    assert mf.notes.len == 0, "a good setting leaves no note: " + mf.notes.join(" | ")
+    var sent: str = mf.modulePathAbs(cwd)
+    assert sent == mods_abs, "module path should be absolute against the manifest's directory: got " + sent + ", want " + mods_abs
+    assert File.exists(sent + "/helper.zbr"), "the absolute module path does not hold the helper: " + sent
+    var none: Manifest = loadManifest("modpath_tmp/proj/none.json")!
+    assert none.module_path == "" and none.modulePathAbs(cwd) == "" and none.notes.len == 0, "no setting = no module path, and nothing to say"
+    var camel: Manifest = loadManifest("modpath_tmp/proj/camel.json")!
+    assert camel.modulePathAbs(cwd) == "" and camel.notes.len == 1 and camel.notes.at(0).contains("\"module_path\""), "the LSP's spelling in a manifest must be named, not read in silence"
+    var lst: Manifest = loadManifest("modpath_tmp/proj/list.json")!
+    assert lst.modulePathAbs(cwd) == "" and lst.notes.len == 1 and lst.notes.at(0).contains("must be a string"), "a module_path that is not a string must be named"
+    # what the status line says when the project loads: the directory, a directory that
+    # is not there, the setting misspelt -- and nothing at all when there is no setting
+    var gone: Manifest = loadManifest("modpath_tmp/proj/gone.json")!
+    assert modulePathStatus(mf) == "; module path " + sent, "status for a good setting: " + modulePathStatus(mf)
+    assert modulePathStatus(none) == "", "status with no setting should add nothing: " + modulePathStatus(none)
+    assert modulePathStatus(gone).contains(cwd + "/modpath_tmp/no_such_dir is not there"), "status for a missing directory: " + modulePathStatus(gone)
+    assert modulePathStatus(camel).contains("rename the key"), "status for the LSP's spelling: " + modulePathStatus(camel)
+    # the request: nothing extra without a path; the option, readable back, with one
+    var plain: str = initializeParams(root_uri, "")
+    assert not plain.contains("initializationOptions"), "no module path must send no initializationOptions: " + plain
+    var with_opt = Json.parse(initializeParams(root_uri, sent))
+    assert with_opt != nil, "initialize params with a module path are not JSON"
+    var back: str = with_opt!.tryObj("initializationOptions")?.tryStr("modulePath") orelse ""
+    assert back == sent, "initializationOptions.modulePath should read back as " + sent + ", got '" + back + "'"
+    assert (with_opt!.tryStr("rootUri") orelse "") == root_uri, "rootUri lost beside the option"
+
+    # ── 2a. the client, WITHOUT the option: an error on the `use` line ──────
+    var a: LspClient = serverWith(zebra, root_uri, "", uri, good)
+    var da = waitDiags(a, uri, 15000)
+    finish(a)
+    assert da != nil, "no publishDiagnostics at all without a module path (the server said nothing)"
+    var on_use: bool = false
+    for d in da!
+        if d.line == 0 and d.severity == 1 and d.message.contains("module not found")
+            on_use = true
+    if not on_use
+        # an older compiler: nothing to prove the option against. A SKIP, never a PASS.
+        print("module_path_test: skipped (this zebra does not refuse an unresolved `use` -- it needs zebra-language 0520f72 or later; without a module path the server reported: " + describe(da!) + ")")
+        return
+
+    # ── 2b. the client, WITH the option: published, and clean ───────────────
+    var b: LspClient = serverWith(zebra, root_uri, sent, uri, good)
+    var db = waitDiags(b, uri, 15000)
+    assert db != nil, "no publishDiagnostics with the module path (silence is not a pass)"
+    assert db!.len == 0, "with initializationOptions.modulePath = " + sent + " the script should be clean, got: " + describe(db!)
+    # ...and the server is still checking: a broken edit is reported, off the `use` line
+    b.diagnostics.remove(uri)
+    assert b.didChange(uri, 2, broken), "didChange failed"
+    var dbb = waitDiags(b, uri, 15000)
+    finish(b)
+    assert dbb != nil and dbb!.len > 0, "a broken edit drew no diagnostic: the clean reading above cannot be trusted"
+    for d in dbb!
+        assert d.line != 0, "the `use` line is reported again after an edit: " + d.message
+
+    # ── 3. the IDE's own path: Model -> startServer -> initialize ───────────
+    # No project yet (src/ holds no zebra-ide.json; the repository's own names no module
+    # path): `zebra lsp` starts as it always did, and the file shows the error.
+    var m: Model = ideInit()
+    assert m.lsp_module_path == "", "with no project setting the IDE must send no module path, sent: " + m.lsp_module_path
+    assert not syncModulePath(m), "nothing changed: the server must not be restarted"
+    assert openFile(m, script), "open script.zbr: " + m.status
+    assert tickUntil(m, false, 20000), "the IDE showed no error for an unresolved `use` (Problems: " + m.problem_rows.join(" | ") + ")"
+    assert m.problem_rows.at(0).startsWith("E 1:") and m.problem_rows.at(0).contains("module not found"), "Problems should name the `use` line: " + m.problem_rows.at(0)
+    # The project is loaded (as loadProject does it: the manifest, then syncModulePath):
+    # the server is restarted with the path and the file is clean.
+    m.manifest = mopt
+    assert syncModulePath(m), "a project that names a module path must restart a server started without it"
+    assert m.lsp_module_path == sent, "the IDE should have sent " + sent + ", sent '" + m.lsp_module_path + "'"
+    assert tickUntil(m, true, 20000), "the IDE still shows a problem with module_path set (Problems: " + m.problem_rows.join(" | ") + ")"
+    assert not syncModulePath(m), "the same path again must not restart the server"
+    # ...and back: the setting taken away, the error returns
+    m.manifest = loadManifest("modpath_tmp/proj/none.json")
+    assert syncModulePath(m) and m.lsp_module_path == "", "a project that drops its module path must restart the server without it"
+    assert tickUntil(m, false, 20000), "the error did not return when the setting was taken away"
+    if m.servers.get("zebra") as zc
+        finish(zc)
+
+    print("module_path_test: ok")

@@ -73,10 +73,22 @@ class Manifest
     var gates: List(GateSpec)
     var tools: List(ToolSpec)
     var tests_on_save: bool = false   # "tests": { "on_save": true } — run the saved file's tests
+    var module_path: str = ""         # "module_path": "<dir>", as written; "" = the project names none
+    var notes: List(str)              # what loading found wrong with a setting, each naming its fix
 
     cue init()
         .gates = List(GateSpec)()
         .tools = List(ToolSpec)()
+        .notes = List(str)()
+
+    # The project's module path as `zebra lsp` is told it (initializationOptions.modulePath):
+    # absolute, against the directory the manifest lives in. `cwd` makes a relative manifest
+    # path absolute (the IDE loads "zebra-ide.json" from its cwd, so root is "."). "" when the
+    # project names no module path: then nothing is sent, and nothing is guessed.
+    def modulePathAbs(cwd: str): str
+        if .module_path == ""
+            return ""
+        return normPath(joinPath(joinPath(cwd.replace("\\", "/"), .root), .module_path.replace("\\", "/")))
 
     # The tools that run as a hook for `event` ("save" | "open").
     def hooks(event: str): List(ToolSpec)
@@ -114,6 +126,32 @@ def joinPath(root: str, rel: str): str
     if rel.startsWith("/") or (rel.len > 1 and rel[1..2] == ":")
         return rel
     return root + "/" + rel
+
+# `a/./b/../c` -> `a/c`. Leading `..` segments that climb past the start are kept; a
+# drive (`C:`), a leading `/` and a share's leading `//` stay where they are.
+def normPath(p: str): str
+    var lead: str = ""
+    var rest: str = p
+    if rest.startsWith("//")
+        lead = "//"
+        rest = rest[2..rest.len]
+    else if rest.startsWith("/")
+        lead = "/"
+        rest = rest[1..rest.len]
+    var out: List(str) = List(str)()
+    for seg in rest.split("/")
+        if seg == "" or seg == "."
+            continue
+        if seg == ".." and out.len > 0 and out.at(out.len - 1) != ".." and not out.at(out.len - 1).endsWith(":")
+            var shorter: List(str) = List(str)()      # `pop` throws on an empty list; this cannot be empty, so drop the last by hand
+            var i: int = 0
+            while i < out.len - 1
+                shorter.add(out.at(i))
+                i = i + 1
+            out = shorter
+            continue
+        out.add(seg)
+    return lead + out.join("/")
 
 # A JSON string element as a str. JsonValue has getStr(key) for objects but no
 # accessor for a bare scalar, so go through stringify and strip the quotes
@@ -237,6 +275,15 @@ def loadManifest(path: str): Manifest?
     for t in j.tryList("tools") orelse List(JsonValue)()
         m.tools.add(toolFrom(t, m.root))
     m.tests_on_save = j.tryObj("tests")?.tryBool("on_save") orelse m.tests_on_save
+    # The module path (2026-12-21): one directory, as a string. A key that is present and
+    # not that is said, never read as "none" in silence -- and so is the LSP's own spelling,
+    # which is the one a reader of the compiler's CHANGELOG would try first.
+    if j.tryStr("module_path") as mp
+        m.module_path = mp
+    else if j.keys().contains("module_path")
+        m.notes.add("\"module_path\" must be a string naming one directory (e.g. \"module_path\": \"zbra\") -- it is not, so no module path is sent to zebra lsp")
+    if j.keys().contains("modulePath") or j.keys().contains("modulepath") or j.keys().contains("module-path")
+        m.notes.add("this manifest spells the setting \"module_path\" (\"modulePath\" is the LSP option's name; it and other spellings are not read here) -- rename the key")
     return m
 
 # ── Diagnostic lines ─────────────────────────────────────────────────────────
@@ -373,6 +420,8 @@ def main()
         print("gates: cannot read manifest " + args.at(1))
         sys.exit(2)
     var m: Manifest = mopt!
+    for n in m.notes
+        print("note: " + args.at(1) + ": " + n)
     var wanted: List(str) = List(str)()
     var ai: int = 2
     while ai < args.len

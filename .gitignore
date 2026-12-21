@@ -10,3 +10,4 @@ src/*.zig
 src/gates_tmp/
 src/tests_tmp/
 src/dap_tmp/
+src/modpath_tmp/

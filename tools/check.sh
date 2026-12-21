@@ -29,6 +29,13 @@
 #   5c. cross_lsp_test   the same client against clangd (C) and zls (Zig): diagnostics on a
 #                        broken edit, definition, references, rename — SKIP (not PASS) when a
 #                        server is not on PATH
+#   5d. module_path_test the project's "module_path" reaching `zebra lsp` as
+#                        initializationOptions.modulePath: a script that uses a module kept in
+#                        another directory is an error on its `use` line without the setting
+#                        and clean with it, through the client and through the IDE's Model
+#                        (which restarts the server when the project's path changes) -- SKIP
+#                        (not PASS) under a compiler that does not refuse an unresolved `use`
+#                        (older than zebra-language 0520f72; no release has it as of 0.9.1)
 #   6. ide.zbr on stub   compile control for the app (no native widgets needed)
 #   7. libui sema        `zig build-obj` for x86_64-windows against zig-libui-ng bindings
 #                        (LIBUI_BINDINGS=<zig-libui-ng/src>; skipped if absent)
@@ -83,6 +90,14 @@ case "$cross_out" in
   *"cross_lsp_test: ok"*) echo PASS ;;
   *"cross_lsp_test: skipped"*) echo "SKIP ($cross_out)" ;;
   *) echo "FAIL ($cross_out)"; fail=1 ;;
+esac
+step "module_path_test (project module_path -> zebra lsp)"
+mp_out=$(cd src && "$ZEBRA" module_path_test.zbr 2>&1)
+mp_last=$(printf '%s\n' "$mp_out" | tail -1)
+case "$mp_last" in
+  *"module_path_test: ok"*) echo PASS ;;
+  *"module_path_test: skipped"*) echo "SKIP ($mp_last)" ;;
+  *) echo FAIL; printf '%s\n' "$mp_out" | tail -15 | sed 's/^/    | /'; fail=1 ;;
 esac
 step "ide.zbr (stub, compile only)"
 # `-c --check-full` emits every module and has zig compile them; the exit code is the verdict.

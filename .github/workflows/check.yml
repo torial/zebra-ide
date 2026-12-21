@@ -11,6 +11,9 @@
 # WHAT IS NOT EXERCISED HERE, and check.sh says so rather than printing PASS:
 #   - dap_client_test   SKIP: no lldb-dap on the runners
 #   - cross_lsp_test    SKIP: no clangd / zls on the runners
+#   - module_path_test  SKIP until a Zebra RELEASE refuses an unresolved `use` (zebra-language
+#                       0520f72; 0.9.1 does not): the option cannot be proven against a
+#                       server that reports nothing without it
 #   - anything with a window: typing, painting, clicks. build.yml starts the real
 #     libui_ng binary and checks it stays up; nothing here can look at it.
 # A SKIP line in the log is not a pass. Read the step list if you need to know which ran.

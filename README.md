@@ -18,6 +18,14 @@ headless test suite (`tools/check.sh`) needs 0.9.0: since Zig 0.17 (rc7) refused
 backend its three GUI-module legs run on the default backend, which gained `CodeEditor.sci` in
 0.9.0 (BUG-693). From a source build that means current `main`.
 
+**The project's module path (`"module_path"`, below) needs a compiler newer than any release
+as of 0.9.1:** one built from zebra-language `main` at or after `0520f72` (2026-12-20,
+BUG-428). That commit is where `zebra lsp` starts refusing a `use` that does not resolve and
+starts reading the module path the IDE sends. Under 0.9.0 / 0.9.1 the IDE still sends the
+setting and the server ignores it: nothing is refused there, so nothing needs it. The gate's
+`module_path_test` reports **SKIP** under such a compiler, never PASS; it has passed (and
+been seen red three ways) against a `main` build of 2026-12-21.
+
 **On Linux, use 0.9.0-rc4 or newer.** rc3 pinned a zig-libui-ng whose GTK Scintilla notify
 handler trips Zig's UBSan function-type check, so the IDE -- like every libui_ng program with
 a code editor -- aborted at startup ("Illegal instruction" in `scintilla-marshal.c`). rc4
@@ -126,6 +134,31 @@ no `expect`). Every field is optional. `cwd` (relative to the manifest), `timeou
 `src/gates.zbr`; this repository's own `zebra-ide.json` is a larger example. Check one
 headless with `zebra src\gates.zbr -- path\to\zebra-ide.json`.
 
+**Module path (`"module_path"`, 2026-12-21).** A project whose scripts `use` modules kept in
+another directory names that directory:
+
+```json
+{ "name": "GameEngine", "module_path": "zbra" }
+```
+
+One directory, as a string; relative to the manifest's own directory, or absolute. The IDE
+makes it absolute and hands it to `zebra lsp` in the `initialize` request as
+`initializationOptions.modulePath` -- the editor's form of `zebra -c --module-path DIR`, so a
+module found there is read for its types. The status line shows the directory when the project
+loads (`project GameEngine: 0 gate(s); module path C:/Projects/GameEngine/zbra`), and says so
+when it is not there. Without the setting no option is sent and nothing is guessed from the
+directories: since zebra-language `0520f72` every `use` of a module that is not beside the
+file then reads `module not found` at its line, and the server's message names this fix.
+**Reload project** after changing it restarts `zebra lsp` with the new path (the server
+takes it once, at `initialize`) and opens the Zebra buffers in it again; a manifest that does
+not parse leaves the running server as it is, and the status line says which path it keeps. Only `zebra lsp`
+gets it; clangd and zls are started as before. A `module_path` that is not a string, or the
+key spelt `modulePath` (the LSP option's own name), is not read as "none" in silence: the
+status line names the key to use. Build, the gates and the tools are your own command lines
+-- give those `--module-path` yourself; **Run** and **Run tests** on the current file do not
+pass it (a module found on a module path is read for types only, so such a script does not
+build standalone anyway). `src/module_path_test.zbr` is the witness.
+
 The project tree hides whatever the project's `.gitignore` names (plus `.git`,
 `zig-out`, `.zig-cache` and dotfiles), so build output and scratch directories stay out
 of it.
@@ -137,7 +170,7 @@ installer), so they go red when the IDE starts needing something no release has.
 
 | workflow | runs on | what it proves | what it cannot |
 |---|---|---|---|
-| `check.yml` | every push / PR; Windows + Linux | `tools/check.sh`: every headless test, the tui compile, and the libui_ng shape compiled against zig-libui-ng **at the SHA the compiler pins** | the debugger (`dap_client_test` SKIPs: no lldb-dap) and C/Zig LSP (`cross_lsp_test` SKIPs: no clangd/zls) |
+| `check.yml` | every push / PR; Windows + Linux | `tools/check.sh`: every headless test, the tui compile, and the libui_ng shape compiled against zig-libui-ng **at the SHA the compiler pins** | the debugger (`dap_client_test` SKIPs: no lldb-dap), C/Zig LSP (`cross_lsp_test` SKIPs: no clangd/zls) and the module path (`module_path_test` SKIPs until a release carries zebra-language `0520f72`) |
 | `build.yml` | every push / PR, and `v*` tags | the real libui_ng IDE builds (ReleaseSafe) and is still running 15 s after launch (Xvfb on Linux); packaged as an archive **and an installer** per platform (Inno Setup `setup.exe`, `.deb`), and each installer is installed on its runner, the installed copy started the same way, then uninstalled (the Windows leg also checks the PATH entry comes and goes). A push to `master` replaces the **`dev` prerelease** with these files; a tag attaches them to a GitHub release with `SHA256SUMS.txt` | anything past startup: a hang passes, and nothing clicks, types or looks at the window; the installers' interactive pages (the finish-page note when `zebra` is missing) are never seen by CI |
 
 **Downloads.** The newest green `master` build is always the `dev` prerelease on the
@@ -166,17 +199,17 @@ To release: tag `v<version>` (e.g. `git tag v0.1.0 && git push origin v0.1.0`).
 | file | what | test |
 |---|---|---|
 | `src/ide.zbr` | the program (MVU; model is a class; panes are read-only editors) | `model_test.zbr` (Model driven headless on tui), tui compile + libui sema in `check.sh` |
-| `src/lsp.zbr` | LSP client (initialize, didOpen/Change, definition, references, rename, symbols); one instance per language server | `lsp_client_test.zbr`, `rename_workspace_test.zbr` vs real `zebra lsp`; `cross_lsp_test.zbr` vs clangd + zls |
+| `src/lsp.zbr` | LSP client (initialize -- with `zebra lsp`'s module path when the project names one --, didOpen/Change, definition, references, rename, symbols); one instance per language server | `lsp_client_test.zbr`, `rename_workspace_test.zbr`, `module_path_test.zbr` vs real `zebra lsp`; `cross_lsp_test.zbr` vs clangd + zls |
 | `src/dap.zbr` | DAP client over `zebra debug` (breakpoints, step, frames, scopes/variables) | `dap_client_test.zbr` vs real relay + lldb-dap |
 | `src/transport.zbr` | Content-Length framing over `sys.spawnPiped`, shared by both | via the two above |
 | `src/buffers.zbr` | open documents: paths, Scintilla document pointers, saved view state | `buffers_test.zbr` |
-| `src/gates.zbr` | project manifest (gates + tools) + non-blocking runner + diagnostic parser; CLI | `gates_test.zbr`, `tools_test.zbr` |
+| `src/gates.zbr` | project manifest (gates + tools + `module_path`) + non-blocking runner + diagnostic parser; CLI | `gates_test.zbr`, `tools_test.zbr`, `module_path_test.zbr` |
 | `src/tests.zbr` | the test runner as data: `zebra test --list` → suite, run output → ✓/✗/crash/not-run per test with jump lines, `--only` re-runs; pure | `tests_test.zbr` vs the real compiler; the Model path in `model_test.zbr` |
 | `src/sci.zbr` | Scintilla message ids (generated: `tools/gen_sci.py`) | `sci_test.zbr` |
 | `src/keys.zbr` | the shortcut table (chord → action), pure | `keys_test.zbr` |
 | `src/ignore.zbr` | the project's `.gitignore` as the explorer's filter (glob, anchoring, dir-only, negation), pure | `ignore_test.zbr` |
 | `src/textops.zbr` | WorkspaceEdit application (in memory, and `applyWorkspaceEditToDisk` for unopened files), symbol outline, auto-indent decision | `textops_test.zbr`, `rename_workspace_test.zbr` |
-| `tools/check.sh` | the gate: all of the above, 17 steps | — |
+| `tools/check.sh` | the gate: all of the above, 19 steps | — |
 
 ## Known limits (stated, not hidden)
 

@@ -97,6 +97,7 @@ class Model
     # and the output pane's line → diagnostic map for "Jump to diagnostic"
     var manifest: Manifest? = nil
     var manifest_path: str = ""
+    var lsp_module_path: str = ""          # the module path the running `zebra lsp` was started with ("" = none)
     var run: GateRun? = nil
     var queue: List(GateSpec)
     var gate_pane: CodeEditor? = nil
@@ -431,8 +432,52 @@ def startServer(m: Model, lang: str): LspClient?
             m.status = serverLabel(lang) + " not on PATH — " + lang + " gets colouring only"
         return nil
     m.servers.put(lang, c)
-    c.initialize(uriOf(sys.cwd()))
+    if lang == "zebra"
+        # the project's module path, if it names one: without it `zebra lsp` (0520f72 and
+        # later) reports every `use` of a module that lives there as `module not found`
+        m.lsp_module_path = projectModulePath(m)
+        c.initializeWithModulePath(uriOf(sys.cwd()), m.lsp_module_path)
+    else
+        c.initialize(uriOf(sys.cwd()))
     return c
+
+# The module path `zebra lsp` is to be told: the project's "module_path", absolute against
+# the project root. "" when there is no project or it names none -- nothing is guessed
+# from the directories, and then no option is sent.
+def projectModulePath(m: Model): str
+    if m.manifest as mf
+        return mf.modulePathAbs(sys.cwd())
+    return ""
+
+# After the project is (re)loaded: a running `zebra lsp` took its module path at
+# initialize and cannot be told another, so when the project's differs from the one it
+# was started with, the server is restarted and every Zebra buffer opened in it again
+# (the tick's late-initialize does that). Returns true when it restarted.
+def syncModulePath(m: Model): bool
+    var want: str = projectModulePath(m)
+    if m.servers.get("zebra") as c
+        if want == m.lsp_module_path
+            return false
+        c.shutdown()
+        c.exit()
+        c.stop()
+        m.servers.remove("zebra")
+        var tried: List(str) = List(str)()
+        for l in m.servers_tried
+            if l != "zebra"
+                tried.add(l)
+        m.servers_tried = tried
+        for b in m.bufs.items
+            if b.lang == "zebra"
+                b.opened_lsp = false
+        if m.req_lang == "zebra"
+            # replies the old server owed will never come, and its ids start again at 1
+            m.def_id = 0
+            m.refs_id = 0
+            m.sym_id = 0
+            m.rename_id = 0
+        return startServer(m, "zebra") != nil
+    return false
 
 # The server for a language, if it is running (started or not).
 def lspFor(m: Model, lang: str): LspClient?
@@ -764,19 +809,42 @@ def findManifest(): str
         return p
     return ""
 
+# What the status line says about the project's module path: the directory `zebra lsp`
+# is told, a directory that is not there (the setting is still sent: the server's own
+# message then names it at every `use`), or what loading found wrong with the setting.
+def modulePathStatus(mf: Manifest): str
+    if mf.notes.len > 0
+        return " -- zebra-ide.json: " + mf.notes.at(0)
+    var mp: str = mf.modulePathAbs(sys.cwd())
+    if mp == ""
+        return ""
+    if not File.exists(mp)
+        return "; module_path " + mp + " is not there -- every `use` of a module on it will read `module not found`"
+    return "; module path " + mp
+
 def loadProject(m: Model)
     var p: str = findManifest()
     if p == ""
         m.manifest = nil
         m.manifest_path = ""
         m.status = "no zebra-ide.json in " + sys.cwd() + " -- " + noManifestHint()
+        if syncModulePath(m)        # no project names no module path: the server must not keep the old one
+            m.status = m.status + " -- zebra lsp restarted without a module path"
         return
     m.manifest = loadManifest(p)
     m.manifest_path = p
     if m.manifest as mf
-        m.status = "project " + mf.name + ": " + mf.gates.len.toString() + " gate(s)"
+        m.status = "project " + mf.name + ": " + mf.gates.len.toString() + " gate(s)" + modulePathStatus(mf)
+        if syncModulePath(m)
+            if m.lsp_module_path == ""
+                m.status = m.status + " -- zebra lsp restarted without a module path"
+            else
+                m.status = m.status + " -- zebra lsp restarted with it"
     else
+        # The setting is UNKNOWN here, not absent: a running server keeps the path it has.
         m.status = "zebra-ide.json did not parse -- it must be a JSON object; see README 'Project manifest'"
+        if m.lsp_module_path != ""
+            m.status = m.status + " (zebra lsp keeps module path " + m.lsp_module_path + ")"
 
 def paneAppend(m: Model, line: str, d: Diag?)
     m.pane_lines.add(line)
