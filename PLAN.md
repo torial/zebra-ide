@@ -420,3 +420,26 @@ fixed in its own commit: `zebra-ide.json`'s `build` command and its `keys_test` 
 gates still said `--gui-backend=tui`, which a Zig 0.17 compiler refuses (check.sh dropped it
 in `da777d1`; the manifest was not moved with it, and check.sh's last step runs only two other
 gates of the manifest, so nothing saw it).
+
+## 2026-12-21 (later) — Run and Run tests pass the module path too
+
+Asked by the engine seat after the entry above. `withModulePath` (gates.zbr) puts
+`--module-path DIR` in front of the file in the three commands the IDE builds for the current
+file -- `zebra F`, `zebra test --list F`, `zebra test [--only ...] [--coverage] F` -- with
+`projectModulePath(m)`, the value `zebra lsp` is sent. After `test`, not before it: `zebra
+--module-path DIR test F` builds F as a program (probed on 7107ae2). No setting, no flag.
+`module_path_run_test.zbr` (check.sh step 5e, a manifest gate): the fixture is a C library
+built by the test with the compiler's zig and kept in another directory; Run without the
+setting fails naming `use cadd`, with it prints `sum=42`; Run tests without it gives no test
+a verdict, with it one pass and one fail. Watched red with the flag taken off each call site
+in turn (Run: no output; the test run: `test_sum=not run test_wrong=not run`; the --list: no
+flag in the pane) and with the helper inverted. It does not need 0520f72: it passes under
+bfab888 too.
+
+What the probe showed, and the README now says: a `.zbr` module on the module path is read
+for types only (the compiler's BUG-516 note), so an engine script resolves and still does not
+build from the IDE. A `.c` file on the module path is not found although the message lists
+`.c` among what it looked for there.
+
+Not done: **Debug** (`zebra debug F`) passes no module path: no `lldb-dap` on this machine
+to prove it against. The restart on Reload project has still not been seen in a window.

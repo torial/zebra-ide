@@ -1,0 +1,162 @@
+# module_path_run_test — the project's "module_path" reaching the compiler when the IDE
+# RUNS the current file (Run, Ctrl+R) and its tests (Run tests, re-run failed, with
+# coverage): the same absolute path `zebra lsp` is sent (module_path_test), as
+# `--module-path DIR` in front of the file. One source for both: Manifest.modulePathAbs.
+#
+#   cd src && zebra module_path_run_test.zbr
+#
+# The fixture is a program whose `use` resolves ONLY through the path, and that the
+# compiler can then build by itself: a prebuilt library (QUICKSTART "Linking a prebuilt
+# library": beside the source or on --module-path). A .zbr module on the path would not
+# do: the compiler reads it for types only and a standalone build then fails with its
+# own note (BUG-516) -- that is the compiler's rule, and the README says so.
+#
+#   1. pure: where the flag goes in each command, and that no setting changes nothing
+#   2. the fixture library, built here with the compiler's zig; the control: with the
+#      path the compiler alone runs the program (so a failure below is the IDE's)
+#   3. Run through the Model: without the setting the pane names the `use` that did not
+#      resolve; with it the program's own output is there
+#   4. Run tests through the Model: without, no test gets a verdict and the pane names
+#      the `use`; with, one test passes and one fails (the tests really ran); the --only
+#      re-run and the coverage run carry the path too
+#
+# SKIP, never PASS, when the library cannot be built here (no zig the test can start).
+# Watched red 2026-12-21, the flag taken off one call site at a time in ide.zbr: Run
+# ("Run with module_path set did not print the program's output", the pane naming the
+# `use`), the test run ("with module_path set one test passes and one fails:
+# test_sum=not run test_wrong=not run"), the --list ("the --list should carry the path").
+use gates exposing GateSpec, GateRun, runToEnd, withModulePath, loadManifest
+use tests exposing listSpec, runSpec
+use ide exposing Model, Msg, ideInit, update, pollGates, openFile, setEditorText, syncModulePath
+
+def drain(m: Model)
+    var spins: int = 0
+    while (m.run != nil or m.queue.len > 0) and spins < 6000
+        pollGates(m)
+        sys.sleep(20)
+        spins = spins + 1
+    assert m.run == nil and m.queue.len == 0, "queue did not drain"
+
+def paneText(m: Model): str
+    return m.pane_lines.join("\n")
+
+def statuses(m: Model): str
+    var out: List(str) = List(str)()
+    if m.tests as t
+        for c in t.cases
+            out.add(c.label + "=" + c.status)
+    return out.join(" ")
+
+def main()
+    var zopt = sys.getenv("ZEBRA_COMPILER")
+    assert zopt != nil, "ZEBRA_COMPILER must be set (the compiler sets it for programs it runs)"
+    var zebra: str = zopt!
+    var cwd: str = sys.cwd().replace("\\", "/")
+    var none: List(str) = List(str)()
+
+    # ── 1. pure: where the flag goes ─────────────────────────────────────────
+    var run_argv: List(str) = List(str)()
+    run_argv.add("zebra")
+    run_argv.add("f.zbr")
+    var plain: GateSpec = GateSpec(name: "run f.zbr", argv: run_argv, cwd: "d", expect: "", skip: "", timeout_ms: 1000, tag: "run:file")
+    assert withModulePath(plain, "").argv.join(" ") == "zebra f.zbr", "no setting must leave the command as it came: " + withModulePath(plain, "").argv.join(" ")
+    var with_run: GateSpec = withModulePath(plain, "C:/p/mods")
+    assert with_run.argv.join(" ") == "zebra --module-path C:/p/mods f.zbr", with_run.argv.join(" ")
+    assert with_run.tag == "run:file" and with_run.cwd == "d" and with_run.timeout_ms == 1000, "the rest of the command must be kept"
+    assert withModulePath(listSpec("zebra", "t.zbr", "d"), "C:/p/mods").argv.join(" ") == "zebra test --list --module-path C:/p/mods t.zbr", withModulePath(listSpec("zebra", "t.zbr", "d"), "C:/p/mods").argv.join(" ")
+    assert withModulePath(runSpec("zebra", "t.zbr", "d", none), "C:/p/mods").argv.join(" ") == "zebra test --module-path C:/p/mods t.zbr", "the flag goes after `test`"
+    var sub: List(str) = List(str)()
+    sub.add("test_a")
+    sub.add("test_b")
+    assert withModulePath(runSpec("zebra", "t.zbr", "d", sub), "C:/p/mods").argv.join(" ") == "zebra test --only test_a,test_b --module-path C:/p/mods t.zbr", withModulePath(runSpec("zebra", "t.zbr", "d", sub), "C:/p/mods").argv.join(" ")
+    assert withModulePath(runSpec("zebra", "t.zbr", "d", none), "").argv.join(" ") == "zebra test t.zbr", "no setting, no flag"
+
+    # ── the fixture ──────────────────────────────────────────────────────────
+    Dir.createAll("modpath_tmp/run/proj")
+    Dir.createAll("modpath_tmp/run/libs")
+    var prog: str = "use cadd\n\nextern def modpath_add3(a: int32, b: int32, c: int32): int32\n\ndef main()\n    print(\"sum=\" + modpath_add3(20, 20, 2).toString())\n"
+    var suite: str = "use cadd\n\nextern def modpath_add3(a: int32, b: int32, c: int32): int32\n\ndef test_sum()\n    assert modpath_add3(20, 20, 2) == 42\n\ndef test_wrong()\n    assert modpath_add3(1, 1, 1) == 4\n"
+    File.write("modpath_tmp/run/libs/cadd.c", "int modpath_add3(int a, int b, int c) { return a + b + c; }\n")
+    File.write("modpath_tmp/run/proj/crun.zbr", prog)
+    File.write("modpath_tmp/run/proj/ctest.zbr", suite)
+    File.write("modpath_tmp/run/proj/zebra-ide.json", "{ \"name\": \"module-path-run-fixture\", \"module_path\": \"../libs\" }")
+    File.write("modpath_tmp/run/proj/none.json", "{ \"name\": \"no-module-path\" }")
+    var proj: str = cwd + "/modpath_tmp/run/proj"
+    var libs_abs: str = cwd + "/modpath_tmp/run/libs"
+    var mopt = loadManifest("modpath_tmp/run/proj/zebra-ide.json")
+    assert mopt != nil and mopt!.modulePathAbs(cwd) == libs_abs, "the fixture's manifest should name " + libs_abs
+
+    # ── 2. the library, and the control ──────────────────────────────────────
+    var zig: str = "zig"
+    if sys.getenv("ZEBRA_ZIG") as zz
+        zig = zz
+    var lib_argv: List(str) = List(str)()
+    lib_argv.add(zig)
+    lib_argv.add("build-lib")
+    lib_argv.add("cadd.c")
+    var built: GateRun = runToEnd(GateSpec(name: "fixture library", argv: lib_argv, cwd: "modpath_tmp/run/libs", expect: "", skip: "", timeout_ms: 300000, tag: ""))
+    if built.exit_code != 0 or not (File.exists("modpath_tmp/run/libs/cadd.lib") or File.exists("modpath_tmp/run/libs/libcadd.a"))
+        print("module_path_run_test: skipped (could not build the fixture library with `" + zig + " build-lib cadd.c`, exit " + built.exit_code.toString() + " -- set ZEBRA_ZIG or put the compiler's zig on PATH)")
+        return
+    var c_argv: List(str) = List(str)()
+    c_argv.add(zebra)
+    c_argv.add("crun.zbr")
+    var ctl_spec: GateSpec = GateSpec(name: "control", argv: c_argv, cwd: "modpath_tmp/run/proj", expect: "", skip: "", timeout_ms: 600000, tag: "")
+    var ctl: GateRun = runToEnd(withModulePath(ctl_spec, libs_abs))
+    assert ctl.exit_code == 0 and ctl.output.contains("sum=42"), "the fixture is broken: `zebra --module-path " + libs_abs + " crun.zbr` should print sum=42, exit " + ctl.exit_code.toString() + ": " + ctl.output
+
+    # ── 3. Run, through the Model ────────────────────────────────────────────
+    # No project (src/ holds no zebra-ide.json): the command is the plain one, and the
+    # compiler names the `use` it could not resolve.
+    var m: Model = ideInit()
+    assert m.manifest == nil, "src/ should hold no project file for this test"
+    assert openFile(m, proj + "/crun.zbr"), "open crun.zbr: " + m.status
+    setEditorText(m, prog)
+    var r1: Model = update(m, Msg.run_file)
+    assert r1 == m and m.run != nil, "Run did not start: " + m.status
+    drain(m)
+    assert not paneText(m).contains("--module-path"), "with no setting the IDE must pass no module path: " + paneText(m)
+    assert paneText(m).contains("`use cadd`") and paneText(m).contains("module not found"), "without module_path the run should fail naming the `use`: " + paneText(m)
+    assert not paneText(m).contains("sum=42"), "the program ran without its library: the fixture does not discriminate"
+    # The project is loaded (as loadProject does it: the manifest, then syncModulePath).
+    m.manifest = mopt
+    syncModulePath(m)
+    update(m, Msg.run_file)
+    drain(m)
+    assert paneText(m).contains("sum=42"), "Run with module_path set did not print the program's output: " + paneText(m)
+    assert paneText(m).contains("--module-path " + libs_abs), "Run should pass the project's module path, absolute: " + paneText(m)
+
+    # ── 4. Run tests, through the Model ──────────────────────────────────────
+    assert openFile(m, proj + "/ctest.zbr"), "open ctest.zbr: " + m.status
+    setEditorText(m, suite)
+    update(m, Msg.run_tests)
+    assert m.run != nil, "Run tests did not start: " + m.status
+    drain(m)
+    assert statuses(m) == "test_sum=pass test_wrong=fail", "with module_path set one test passes and one fails: " + statuses(m) + " pane=" + paneText(m)
+    assert paneText(m).contains("test --list --module-path " + libs_abs), "the --list should carry the path: " + paneText(m)
+    assert paneText(m).contains("test --module-path " + libs_abs), "the test run should carry the path: " + paneText(m)
+    # re-run failed: the --only subset carries it too, and still runs
+    update(m, Msg.rerun_failed_tests)
+    drain(m)
+    assert paneText(m).contains("test --only test_wrong --module-path " + libs_abs), "the --only re-run should carry the path: " + paneText(m)
+    assert statuses(m) == "test_sum=pass test_wrong=fail", "after the re-run: " + statuses(m)
+    # with coverage: both flags, and the tests still get their verdicts
+    update(m, Msg.run_tests_coverage)
+    drain(m)
+    assert paneText(m).contains("--module-path " + libs_abs + " --coverage ctest.zbr"), "the coverage run should carry the path: " + paneText(m)
+    assert statuses(m) == "test_sum=pass test_wrong=fail", "under coverage: " + statuses(m) + " pane=" + paneText(m)
+    update(m, Msg.clear_coverage)
+    # ...and the setting taken away: no test gets a verdict, and the pane says why
+    m.manifest = loadManifest("modpath_tmp/run/proj/none.json")
+    syncModulePath(m)
+    update(m, Msg.run_tests)
+    drain(m)
+    assert not paneText(m).contains("--module-path"), "a project without the setting must pass no module path: " + paneText(m)
+    assert not statuses(m).contains("=pass") and not statuses(m).contains("=fail"), "without module_path no test can have run: " + statuses(m)
+    assert paneText(m).contains("`use cadd`") and paneText(m).contains("module not found"), "without module_path the test run should fail naming the `use`: " + paneText(m)
+
+    if m.servers.get("zebra") as zc
+        zc.waitReply(zc.shutdown(), 5000)
+        zc.exit()
+        zc.stop()
+    print("module_path_run_test: ok")

@@ -154,10 +154,29 @@ takes it once, at `initialize`) and opens the Zebra buffers in it again; a manif
 not parse leaves the running server as it is, and the status line says which path it keeps. Only `zebra lsp`
 gets it; clangd and zls are started as before. A `module_path` that is not a string, or the
 key spelt `modulePath` (the LSP option's own name), is not read as "none" in silence: the
-status line names the key to use. Build, the gates and the tools are your own command lines
--- give those `--module-path` yourself; **Run** and **Run tests** on the current file do not
-pass it (a module found on a module path is read for types only, so such a script does not
-build standalone anyway). `src/module_path_test.zbr` is the witness.
+status line names the key to use. `src/module_path_test.zbr` is the witness.
+
+**Run** and **Run tests** on the current file (re-run failed and the coverage run too) pass
+the same directory to the compiler as `--module-path DIR`, in front of the file: one source
+for the editor and the run, the manifest's `"module_path"`. The gates pane shows the command
+as run, so the flag is there to read; without the setting the commands are the plain ones.
+What the flag buys is the compiler's own rule, not the IDE's: a **prebuilt library** kept on
+the path (`cadd.lib`, `libcadd.a`) is linked and the program runs; a **`.zbr` module** found
+there is read for its types only, so the `use` resolves and the standalone build then stops
+with the compiler's note saying so (`found on --module-path ... read for TYPES only ... to
+build it standalone, put the .zbr beside the source`). A GameEngine script therefore checks
+clean in the editor and still does not run from the IDE: it runs in the engine, which
+provides the modules. `src/module_path_run_test.zbr` is the witness (watched red with the
+flag taken off each call site). **Debug** does not pass it (no `lldb-dap` here to prove it
+against). Build, the gates and the tools are your own command lines -- give those
+`--module-path` yourself.
+
+Two things to know. The VS Code extension's `zebra.modulePath` resolves a relative path
+against the first workspace folder; this file resolves it against its own directory -- the
+same place when the workspace folder is the project root, and not otherwise. And the restart
+on **Reload project** is proven headless only (the Model on the stub backend): nobody has
+yet watched the squiggles go and come back in a window; that look is owed by whoever next
+opens the IDE on a project with a module path.
 
 The project tree hides whatever the project's `.gitignore` names (plus `.git`,
 `zig-out`, `.zig-cache` and dotfiles), so build output and scratch directories stay out
@@ -203,13 +222,13 @@ To release: tag `v<version>` (e.g. `git tag v0.1.0 && git push origin v0.1.0`).
 | `src/dap.zbr` | DAP client over `zebra debug` (breakpoints, step, frames, scopes/variables) | `dap_client_test.zbr` vs real relay + lldb-dap |
 | `src/transport.zbr` | Content-Length framing over `sys.spawnPiped`, shared by both | via the two above |
 | `src/buffers.zbr` | open documents: paths, Scintilla document pointers, saved view state | `buffers_test.zbr` |
-| `src/gates.zbr` | project manifest (gates + tools + `module_path`) + non-blocking runner + diagnostic parser; CLI | `gates_test.zbr`, `tools_test.zbr`, `module_path_test.zbr` |
+| `src/gates.zbr` | project manifest (gates + tools + `module_path`) + non-blocking runner + diagnostic parser; `withModulePath` for the IDE's Run / Run tests; CLI | `gates_test.zbr`, `tools_test.zbr`, `module_path_test.zbr`, `module_path_run_test.zbr` |
 | `src/tests.zbr` | the test runner as data: `zebra test --list` → suite, run output → ✓/✗/crash/not-run per test with jump lines, `--only` re-runs; pure | `tests_test.zbr` vs the real compiler; the Model path in `model_test.zbr` |
 | `src/sci.zbr` | Scintilla message ids (generated: `tools/gen_sci.py`) | `sci_test.zbr` |
 | `src/keys.zbr` | the shortcut table (chord → action), pure | `keys_test.zbr` |
 | `src/ignore.zbr` | the project's `.gitignore` as the explorer's filter (glob, anchoring, dir-only, negation), pure | `ignore_test.zbr` |
 | `src/textops.zbr` | WorkspaceEdit application (in memory, and `applyWorkspaceEditToDisk` for unopened files), symbol outline, auto-indent decision | `textops_test.zbr`, `rename_workspace_test.zbr` |
-| `tools/check.sh` | the gate: all of the above, 19 steps | — |
+| `tools/check.sh` | the gate: all of the above, 20 steps | — |
 
 ## Known limits (stated, not hidden)
 

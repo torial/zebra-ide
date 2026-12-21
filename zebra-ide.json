@@ -19,6 +19,7 @@
     { "name": "lsp_client_test", "cmd": ["zebra", "lsp_client_test.zbr"], "cwd": "src", "expect": "lsp_client_test: ok", "timeout_ms": 300000 },
     { "name": "rename_workspace_test", "cmd": ["zebra", "rename_workspace_test.zbr"], "cwd": "src", "expect": "rename_workspace_test: ok", "timeout_ms": 300000 },
     { "name": "cross_lsp_test", "cmd": ["zebra", "cross_lsp_test.zbr"], "cwd": "src", "expect": "cross_lsp_test: ok", "skip": "cross_lsp_test: skipped", "timeout_ms": 300000 },
-    { "name": "module_path_test", "cmd": ["zebra", "module_path_test.zbr"], "cwd": "src", "expect": "module_path_test: ok", "skip": "module_path_test: skipped", "timeout_ms": 300000 }
+    { "name": "module_path_test", "cmd": ["zebra", "module_path_test.zbr"], "cwd": "src", "expect": "module_path_test: ok", "skip": "module_path_test: skipped", "timeout_ms": 300000 },
+    { "name": "module_path_run_test", "cmd": ["zebra", "module_path_run_test.zbr"], "cwd": "src", "expect": "module_path_run_test: ok", "skip": "module_path_run_test: skipped", "timeout_ms": 600000 }
   ]
 }

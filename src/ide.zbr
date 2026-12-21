@@ -38,7 +38,7 @@
 
 use lsp exposing LspClient, LspLocation, LspDiagnostic, jsonEscape
 use buffers exposing Buffer, BufferSet, uriOf, pathOfUri, langOf, baseName
-use gates exposing Manifest, GateSpec, GateRun, Diag, ToolSpec, loadManifest, joinPath, expandTool, toolUsesFile, dirOf
+use gates exposing Manifest, GateSpec, GateRun, Diag, ToolSpec, loadManifest, joinPath, expandTool, toolUsesFile, dirOf, withModulePath
 use tests exposing TestSuite, parseListOutput, applyRunOutput, applyListFailure, renderSuite, summaryOf, listSpec, runSpec, inheritVerdicts
 use coverage exposing CoverageReport, FileCov, parseCoverage, coverageRows, coverageSummary
 use dap exposing DapClient, DapFrame, DapVar, DapScope
@@ -998,7 +998,7 @@ def startTestsCov(m: Model, only: List(str), cov: bool)
         m.tests_only = only
         m.tests_cov = cov
         m.cov_dir = dirOf(b.path)
-        var spec: GateSpec = listSpec(compilerPath(), baseName(b.path), dirOf(b.path))
+        var spec: GateSpec = withModulePath(listSpec(compilerPath(), baseName(b.path), dirOf(b.path)), projectModulePath(m))
         m.tool_nodiags.put(spec.tag, true)       # a --list refusal is reported in the tests pane, not as markers
         paneClear(m)
         m.queue.add(spec)
@@ -1015,7 +1015,7 @@ def testsListDone(m: Model, r: GateRun)
                 inheritVerdicts(fresh, t)
             m.tests = fresh
             if fresh.cases.len > 0
-                var rs: GateSpec = runSpec(compilerPath(), baseName(t.file), dirOf(t.file), m.tests_only)
+                var rs: GateSpec = withModulePath(runSpec(compilerPath(), baseName(t.file), dirOf(t.file), m.tests_only), projectModulePath(m))
                 if m.tests_cov
                     rs = withCoverage(rs)
                 m.queue.add(rs)
@@ -1105,7 +1105,7 @@ def runCurrentFile(m: Model)
         argv.add(compilerPath())
         argv.add(baseName(b.path))
         paneClear(m)
-        m.queue.add(GateSpec(name: "run " + baseName(b.path), argv: argv, cwd: dirOf(b.path), expect: "", skip: "", timeout_ms: 600000, tag: "run:file"))
+        m.queue.add(withModulePath(GateSpec(name: "run " + baseName(b.path), argv: argv, cwd: dirOf(b.path), expect: "", skip: "", timeout_ms: 600000, tag: "run:file"), projectModulePath(m)))
         startNextGate(m)
     else
         m.status = "run: no file open"

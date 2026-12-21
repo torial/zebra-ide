@@ -36,6 +36,12 @@
 #                        (which restarts the server when the project's path changes) -- SKIP
 #                        (not PASS) under a compiler that does not refuse an unresolved `use`
 #                        (older than zebra-language 0520f72; no release has it as of 0.9.1)
+#   5e. module_path_run_test the same setting reaching the compiler when the IDE runs the
+#                        current file and its tests (`--module-path DIR` in front of the
+#                        file): a program whose `use` is a prebuilt library kept in another
+#                        directory fails naming the `use` without the setting and prints its
+#                        output with it; its tests get their verdicts only with it -- SKIP
+#                        (not PASS) when the fixture library cannot be built (no zig)
 #   6. ide.zbr on stub   compile control for the app (no native widgets needed)
 #   7. libui sema        `zig build-obj` for x86_64-windows against zig-libui-ng bindings
 #                        (LIBUI_BINDINGS=<zig-libui-ng/src>; skipped if absent)
@@ -98,6 +104,14 @@ case "$mp_last" in
   *"module_path_test: ok"*) echo PASS ;;
   *"module_path_test: skipped"*) echo "SKIP ($mp_last)" ;;
   *) echo FAIL; printf '%s\n' "$mp_out" | tail -15 | sed 's/^/    | /'; fail=1 ;;
+esac
+step "module_path_run_test (project module_path -> Run / Run tests)"
+mpr_out=$(cd src && "$ZEBRA" module_path_run_test.zbr 2>&1)
+mpr_last=$(printf '%s\n' "$mpr_out" | tail -1)
+case "$mpr_last" in
+  *"module_path_run_test: ok"*) echo PASS ;;
+  *"module_path_run_test: skipped"*) echo "SKIP ($mpr_last)" ;;
+  *) echo FAIL; printf '%s\n' "$mpr_out" | tail -15 | sed 's/^/    | /'; fail=1 ;;
 esac
 step "ide.zbr (stub, compile only)"
 # `-c --check-full` emits every module and has zig compile them; the exit code is the verdict.
